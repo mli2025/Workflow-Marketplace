@@ -1,0 +1,225 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  ARCHIVED
+}
+
+enum AuthorType {
+  OFFICIAL
+  USER
+}
+
+enum FavoriteTarget {
+  WORKFLOW
+  SERVICE
+}
+
+enum OrderStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+}
+
+// ===================== 用户 =====================
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  nickname     String
+  role         UserRole @default(USER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  workflows    Workflow[]
+  services     Service[]
+  favorites    Favorite[]
+  cartItems    CartItem[]
+  orders       Order[]
+  forumTopics  ForumTopic[]
+  forumReplies ForumReply[]
+  comments     Comment[]
+}
+
+// ===================== 工作流 =====================
+
+model Workflow {
+  id             String       @id @default(cuid())
+  title          String
+  description    String
+  jsonPayload    String
+  screenshotUrls String[]
+  authorType     AuthorType   @default(USER)
+  status         ReviewStatus @default(PENDING)
+  viewCount      Int          @default(0)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  userId   String?
+  user     User?    @relation(fields: [userId], references: [id])
+
+  services WorkflowService[]
+  comments Comment[]
+
+  @@index([status])
+  @@index([userId])
+}
+
+// ===================== 本地 API 服务 =====================
+
+model Service {
+  id          String       @id @default(cuid())
+  name        String
+  description String
+  price       Float        @default(0)
+  configDoc   String
+  tarPath     String?
+  authorType  AuthorType   @default(USER)
+  status      ReviewStatus @default(PENDING)
+  viewCount   Int          @default(0)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  userId   String?
+  user     User?    @relation(fields: [userId], references: [id])
+
+  workflows  WorkflowService[]
+  orderItems OrderItem[]
+
+  @@index([status])
+  @@index([userId])
+}
+
+// ===================== 工作流-服务关联 =====================
+
+model WorkflowService {
+  workflowId String
+  serviceId  String
+  workflow   Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  service    Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@id([workflowId, serviceId])
+}
+
+// ===================== 收藏 =====================
+
+model Favorite {
+  id         String         @id @default(cuid())
+  userId     String
+  targetType FavoriteTarget
+  targetId   String
+  createdAt  DateTime       @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, targetType, targetId])
+  @@index([targetType, targetId])
+}
+
+// ===================== 购物车 =====================
+
+model CartItem {
+  id        String   @id @default(cuid())
+  userId    String
+  serviceId String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, serviceId])
+}
+
+// ===================== 订单 =====================
+
+model Order {
+  id        String      @id @default(cuid())
+  userId    String
+  total     Float
+  status    OrderStatus @default(PENDING)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  user  User        @relation(fields: [userId], references: [id])
+  items OrderItem[]
+
+  @@index([userId])
+}
+
+model OrderItem {
+  id        String @id @default(cuid())
+  orderId   String
+  serviceId String
+  price     Float
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id])
+
+  @@index([orderId])
+  @@index([serviceId])
+}
+
+// ===================== 评论/讨论区 =====================
+
+model Comment {
+  id        String   @id @default(cuid())
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId     String
+  workflowId String?
+  parentId   String?
+
+  user     User      @relation(fields: [userId], references: [id])
+  workflow Workflow?  @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  parent   Comment?  @relation("CommentReplies", fields: [parentId], references: [id])
+  replies  Comment[] @relation("CommentReplies")
+
+  @@index([workflowId])
+  @@index([parentId])
+}
+
+// ===================== 论坛（社区） =====================
+
+model ForumTopic {
+  id        String   @id @default(cuid())
+  title     String
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId  String
+  user    User         @relation(fields: [userId], references: [id])
+  replies ForumReply[]
+
+  @@index([userId])
+}
+
+model ForumReply {
+  id        String   @id @default(cuid())
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId  String
+  topicId String
+  user    User       @relation(fields: [userId], references: [id])
+  topic   ForumTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@index([topicId])
+}

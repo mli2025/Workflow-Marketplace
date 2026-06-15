@@ -1,0 +1,30 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: arbore
+      POSTGRES_PASSWORD: arbore
+      POSTGRES_DB: workflow_marketplace
+    ports:
+      - "5433:5432"
+    volumes:
+      - workflow_marketplace_pgdata:/var/lib/postgresql/data
+
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: "postgresql://arbore:arbore@db:5432/workflow_marketplace?schema=public"
+      JWT_SECRET: "change-this-in-production"
+      STORAGE_DIR: "/app/storage"
+    volumes:
+      - workflow_marketplace_storage:/app/storage
+    depends_on:
+      - db
+
+volumes:
+  workflow_marketplace_pgdata: {}
+  workflow_marketplace_storage: {}
